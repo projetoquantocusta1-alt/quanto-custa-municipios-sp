@@ -16,4 +16,4 @@ jobs:
         with:
           python-version: "3.12"
       - name: Testar API do TCE-SP
-        run: python coletor/teste_tce_sp.py
+        run: python teste_tce_sp.py
