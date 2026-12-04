@@ -54,8 +54,9 @@ def main():
         if total < PISO_MIL:
             continue
         nc = len(e["cid"])
+        nn = sum(v[1] for v in e["cid"].values())
         cids = sorted(e["cid"].items(), key=lambda kv: -kv[1][0])[:MAX_CIDADES]
-        empresas.append({"d": raiz, "n": e["n"], "t": total, "nc": nc,
+        empresas.append({"d": raiz, "n": e["n"], "t": total, "nc": nc, "nn": nn,
                          "c": [[c, v[0], v[1]] for c, v in cids]})
     empresas.sort(key=lambda x: -x["t"])
 
