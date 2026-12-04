@@ -21,7 +21,7 @@ RAIZ = Path(__file__).parent
 DADOS = RAIZ / "docs" / "dados"
 SAIDA = DADOS / "forn"
 ANOS = list(range(config.ANO_INICIAL, datetime.date.today().year + 1))
-TOP_FORN = 200          # fornecedores por município (os maiores por total)
+TOP_FORN = 100          # fornecedores por município (os maiores por total)
 REPROCESSAR_DIAS = 25   # relê um município já coletado só depois de tantos dias
 
 
