@@ -329,10 +329,11 @@ async function rFornecedores() {
   ]);
   $("#fz-ano").textContent = ano;
   const mai = (a && a.maiores) || [];
-  const nmPF = n => (n && n.trim()) ? esc(n) : "pessoa física";
   $("#fz-maiores").innerHTML = mai.length ? mai.map(m => {
-    const pf = !m.doc;
-    return `<li><span><b>${pf ? "Pessoa física" : nmPF(m.fornecedor)}</b><span class="s">${pf ? "" : fmtDoc(m.doc) + " · "}${rotOrgao(m.orgao)} · empenho ${esc(m.empenho)} · ${esc(m.data)}</span></span><span class="v">${curto(m.valor)}</span></li>`;
+    const pf = !m.doc && !m.fornecedor;
+    const nome = pf ? "Pessoa física" : esc(m.fornecedor || "—");
+    const docp = m.doc ? fmtDoc(m.doc) + " · " : "";
+    return `<li><span><b>${nome}</b><span class="s">${docp}${rotOrgao(m.orgao)} · empenho ${esc(m.empenho)} · ${esc(m.data)}</span></span><span class="v">${curto(m.valor)}</span></li>`;
   }).join("") : `<li class="vazio">Sem notas em ${ano}.</li>`;
   const q = semAcento($("#fz-busca") ? $("#fz-busca").value : ""), [k, d] = E.ordF;
   const L = F.fornecedores.filter(f => !q || semAcento(f.nome).includes(q) || String(f.doc || "").includes(q))
@@ -340,7 +341,7 @@ async function rFornecedores() {
   const vis = L.slice(0, E.limF);
   const th = (kk, t, nu) => `<th class="${nu ? "num" : ""}" data-kf="${kk}" style="cursor:pointer">${t}${k === kk ? (d < 0 ? " ▼" : " ▲") : ""}</th>`;
   $("#fz-tab").innerHTML = `<thead><tr><th class="num">#</th>${th("nome", "Fornecedor")}<th>Documento</th>${th("total", "Total recebido", 1)}${th("n", "Nº de notas", 1)}</tr></thead><tbody>${
-    vis.map((f, i) => `<tr><td class="num sub">${i + 1}</td><td>${f.tipo === "PF" ? "Pessoa física" : esc(f.nome || "—")}</td><td class="sub">${f.tipo === "PF" ? "—" : fmtDoc(f.doc)}</td><td class="num">${curto(f.total)}</td><td class="num">${num(f.n)}</td></tr>`).join("") || `<tr><td colspan="5" class="vazio">Nada encontrado.</td></tr>`}</tbody>`;
+    vis.map((f, i) => `<tr><td class="num sub">${i + 1}</td><td>${f.tipo === "PF" ? "Pessoa física" : esc(f.nome || "—")}</td><td class="sub">${f.tipo === "PJ" && f.doc ? fmtDoc(f.doc) : "—"}</td><td class="num">${curto(f.total)}</td><td class="num">${num(f.n)}</td></tr>`).join("") || `<tr><td colspan="5" class="vazio">Nada encontrado.</td></tr>`}</tbody>`;
   $("#fz-mais").hidden = L.length <= E.limF;
 }
 

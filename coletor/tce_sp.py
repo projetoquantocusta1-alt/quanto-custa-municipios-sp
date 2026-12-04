@@ -35,12 +35,18 @@ def _valor(v: str) -> float:
 
 
 def _fornecedor(idf: str):
-    """('PJ', '43004936', '43004936000101') ou ('PF', '169578', None) — doc_raiz agrupa matriz/filiais."""
+    """Classifica o fornecedor: (tipo, raiz_para_agrupar, doc_para_mostrar).
+    - PJ: empresa, com CNPJ (raiz = 8 primeiros dígitos, junta matriz/filiais).
+    - PF: pessoa física — por privacidade, NÃO expomos nome nem documento (só código interno).
+    - OUT: rótulos que não são pessoa (folha de pagamento, sem fornecedor etc.) — mostra o rótulo."""
+    up = (idf or "").upper()
     partes = [p.strip() for p in (idf or "").split(" - ")]
     cod = partes[-1] if partes else ""
-    if "JUR" in (idf or "").upper():      # pessoa jurídica: CNPJ
-        return "PJ", cod[:8], cod          # raiz = 8 primeiros dígitos do CNPJ
-    return "PF", f"pf{cod}", None          # pessoa física: código interno (sem CPF)
+    if "JUR" in up:
+        return "PJ", cod[:8], cod
+    if "FÍSICA" in up or "FISICA" in up:
+        return "PF", f"pf{cod}", None
+    return "OUT", up[:50] or "outro", None
 
 
 def _orgao_tipo(orgao: str) -> str:
@@ -92,16 +98,17 @@ def agrega_ano(slug: str, ano: int) -> dict | None:
             tipo_org = _orgao_tipo(d.get("orgao"))
             por_tipo[tipo_org] += val
             fp, raiz, doc = _fornecedor(d.get("id_fornecedor"))
+            nome = "" if fp == "PF" else (d.get("nm_fornecedor") or "").strip()   # privacidade: PF sem nome
             f = forn[(fp, raiz)]
             f["tipo"] = fp
             f["doc"] = doc
-            if not f["nome"] and d.get("nm_fornecedor"):
-                f["nome"] = d["nm_fornecedor"].strip()
+            if not f["nome"] and nome:
+                f["nome"] = nome
             f["total"] += val
             if ev == "Empenhado":
                 f["n"] += 1
-                maiores.append((val, d.get("nm_fornecedor", "").strip(), doc,
-                                d.get("dt_emissao_despesa", ""), d.get("nr_empenho", ""), tipo_org))
+                maiores.append((val, nome, doc, d.get("dt_emissao_despesa", ""),
+                                d.get("nr_empenho", ""), tipo_org))
     if not achou:
         return None
     maiores = sorted((m for m in maiores if m[0] > 0), key=lambda x: -x[0])[:TOP_NOTAS]
