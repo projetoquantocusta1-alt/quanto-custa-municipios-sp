@@ -12,4 +12,10 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt
-      - run: python teste_coletor.py
+      - name: Coletar 1 município (Adamantina)
+        run: python coletar_tce_sp.py --so 3500105
+      - name: Conferir o arquivo gerado
+        run: |
+          echo "=== arquivos ==="; ls -la docs/dados/forn/ || true
+          echo "=== tamanho ==="; wc -c docs/dados/forn/3500105.json || true
+          echo "=== começo ==="; head -c 1800 docs/dados/forn/3500105.json || true
