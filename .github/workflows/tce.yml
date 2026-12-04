@@ -25,12 +25,15 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Coletar (incremental, dentro do tempo)
         run: python coletar_tce_sp.py --minutos 130
+      - name: Resumo de empresas para a página nacional de fornecedores
+        if: always()
+        run: python construir_forn_empresas.py || true
       - name: Publicar
         if: always()
         run: |
           git config user.name  "robo-quanto-custa"
           git config user.email "actions@users.noreply.github.com"
-          git add docs/dados/forn
+          git add docs/dados/forn docs/dados/forn_empresas.json
           if ! git diff --cached --quiet; then
             git commit -m "sao paulo: fornecedores TCE-SP de $(date -u +%Y-%m-%d)"
             for i in 1 2 3 4 5; do
