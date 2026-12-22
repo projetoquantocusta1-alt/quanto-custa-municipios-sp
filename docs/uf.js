@@ -120,10 +120,11 @@ function grafico(id, cfg) { E.graf[id]?.destroy(); E.graf[id] = new Chart($("#" 
 /* ------------------------------------------------ avisos do ano (limitações) */
 function avisosDoAno() {
   const a = String(E.ano), M = E.meta, out = [];
-  const falta = M.faltas?.[a] || [], parc = M.parciais?.[a] || [];
-  if (falta.length) out.push(`<li class="sem_balancete"><b>${falta.length} prefeitura(s) não entregaram ao Tesouro o relatório de ${a}</b> (RREO): ${esc(falta.join(", "))}. Elas ficam fora dos totais e das listas deste ano. A entrega é obrigação de cada prefeitura (Lei de Responsabilidade Fiscal).</li>`);
+  const falta = M.faltas?.[a] || [], pend = M.pendentes?.[a] || [], parc = M.parciais?.[a] || [];
+  if (falta.length) out.push(`<li class="sem_balancete"><b>${falta.length} prefeitura(s) não entregaram ao Tesouro o relatório completo de ${a}</b> (RREO), segundo o registro de entregas do próprio Tesouro: ${esc(falta.join(", "))}. Elas ficam fora dos totais e das listas deste ano. A entrega é obrigação de cada prefeitura (Lei de Responsabilidade Fiscal).</li>`);
   const al = M.alertas_camara?.[a] || [];
   if (al.length) out.push(`<li class="diferenca"><b>${al.length} câmara(s) com valor que não confere no relatório de ${a}</b> e que ficaram fora dos totais e da lista: ${esc(al.map(([n, t, v, med]) => fmtAlerta(n, t, x(v), x(med))).join("; "))}. Zerada = a área "Legislativa" veio zerada no relatório da prefeitura (a despesa da câmara provavelmente foi lançada em outra área); os outros valores estão muito fora do padrão da própria câmara ou acima do limite constitucional. A correção cabe à prefeitura.</li>`);
+  if (pend.length) out.push(`<li class="diferenca"><b>${pend.length} prefeitura(s) em conferência em ${a}</b>: o robô ainda está buscando os relatórios delas no Tesouro. Isso não quer dizer que elas deixaram de entregar. Por enquanto, elas ficam fora dos totais e das listas deste ano.</li>`);
   if (parc.length) out.push(`<li class="diferenca"><b>${parc.length} prefeitura(s) entregaram só parte de ${a}</b> (falta o último bimestre): ${esc(parc.map(([n, p]) => `${n} (${ateMes(p)})`).join(", "))}. Os valores delas são parciais.</li>`);
   if (+a === Math.max(...M.anos)) out.push(`<li>${a} é o ano em andamento: cada prefeitura aparece até o último bimestre que entregou (a maioria, ${ateMes(M.periodo_mais_comum?.[a])}). <b>O empenhado do ano em andamento já fica perto do valor do ano inteiro</b>, porque as câmaras costumam empenhar a folha e os contratos do ano todo logo no começo; o que acompanha o mês a mês é o <b>liquidado</b> (coluna ao lado). Não compare o empenhado de ${a} com o de um ano fechado como se fosse um aumento.</li>`);
   return out;
@@ -138,7 +139,7 @@ function rInicio() {
     ["Gasto das câmaras", curto(soma("camara")), `${L.length} de ${E.meta.total_municipios} municípios em ${E.ano}${pm && pm < 6 ? ` · ${ateMes(pm)}` : ""}`],
     ["Custo médio por vereador", curto(nVer ? camComVer / nVer : null), `${num(nVer)} vereadores eleitos`],
     ["Gasto das prefeituras", curto(soma("gasto_total")), "todos os órgãos, sem a parte intraorçamentária"],
-    ["Sem relatório no Tesouro", num((E.meta.faltas?.[E.ano] || []).length), `prefeituras que não entregaram ${E.ano}`],
+    ["Sem relatório no Tesouro", num((E.meta.faltas?.[E.ano] || []).length), (E.meta.pendentes?.[E.ano] || []).length ? `outras ${num(E.meta.pendentes[E.ano].length)} ainda em conferência` : `prefeituras que não entregaram ${E.ano}`],
   ]);
   // aviso curto, que abre ao tocar (no celular, o texto inteiro ocupava a tela antes do primeiro número)
   $("#i-limite").innerHTML = `<details><summary>Gastos pelo <b>Tesouro Nacional (SICONFI)</b>; <b>fornecedores</b> pelo <b>TCE-SP</b></summary><p>${CFG.EM}, os números de gasto por área vêm do <b>Tesouro Nacional (SICONFI)</b>, ${CFG.LIMITE}. Já os <b>fornecedores e as maiores notas de cada ano</b> vêm do <b>TCE-SP</b> — veja na aba <a href="#fornecedores" data-ir="fornecedores">Fornecedores</a>. Ainda não há cada <b>nota fiscal detalhada</b> nem os <b>gabinetes</b> do prefeito e do vice. <a href="#metodo" data-ir="metodo">Entenda</a>.</p></details>`;
@@ -184,9 +185,11 @@ async function rMunicipio() {
   $("#m-titulo").textContent = D.nome;
   const a = D.anos[E.ano], el = eleicaoDoAno(+E.ano), ele = D.eleitos?.[el];
   const falta = (E.meta.faltas?.[E.ano] || []).includes(D.nome);
-  $("#m-diverg").hidden = !(falta || a?.alerta || (a && !a.fechado && +E.ano < Math.max(...E.meta.anos)));
+  const pend = (E.meta.pendentes?.[E.ano] || []).includes(D.nome);
+  $("#m-diverg").hidden = !(falta || pend || a?.alerta || (a && !a.fechado && +E.ano < Math.max(...E.meta.anos)));
   $("#m-diverg").innerHTML = a?.alerta ? `<strong>Atenção: o valor da câmara em ${E.ano} não confere.</strong> ${TEXTO_ALERTA[a.alerta.tipo] || ""}${a.alerta.mediana ? ` Nos outros anos, esta câmara custou perto de ${curto(x(a.alerta.mediana))} por ano.` : ""}`
-    : falta ? `<strong>Atenção: a prefeitura de ${esc(D.nome)} não entregou ao Tesouro Nacional o relatório de ${E.ano}</strong> (RREO). Sem ele não há os gastos deste ano. A entrega é obrigação da prefeitura (Lei de Responsabilidade Fiscal).`
+    : falta ? `<strong>Atenção: a prefeitura de ${esc(D.nome)} não entregou ao Tesouro Nacional o relatório completo de ${E.ano}</strong> (RREO). Sem ele não há os gastos deste ano. A entrega é obrigação da prefeitura (Lei de Responsabilidade Fiscal).`
+    : pend ? `<strong>Dados de ${E.ano} em conferência.</strong> O robô ainda está buscando o relatório desta prefeitura no Tesouro Nacional. Isso não quer dizer que ela deixou de entregar.`
     : a && !a.fechado ? `<strong>Atenção: dados parciais.</strong> A prefeitura entregou o relatório de ${E.ano} só ${ateMes(a.periodo)}; falta o último bimestre.` : "";
   if (!a) { $("#m-sub").textContent = `Sem dados de ${E.ano}.`; $("#m-kpis").innerHTML = ""; $("#m-empenho").innerHTML = ""; }
   else {
@@ -300,8 +303,8 @@ function rDivida() {
 
 /* ------------------------------------------------ método */
 function rMetodo() {
-  const F = E.meta.faltas || {}, sem = E.meta.tse_sem_ligacao || [], AL = E.meta.alertas_camara || {};
-  $("#m-faltas").innerHTML = `<h2>Prefeituras que não entregaram o relatório ao Tesouro</h2>${Object.keys(F).length ? `<ul>${Object.entries(F).sort().reverse().map(([a, l]) => `<li><b>${a}</b> (${l.length}): ${esc(l.join(", "))}</li>`).join("")}</ul>` : "<p>Nenhuma até agora.</p>"}
+  const F = E.meta.faltas || {}, PD = Object.entries(E.meta.pendentes || {}).sort().reverse(), sem = E.meta.tse_sem_ligacao || [], AL = E.meta.alertas_camara || {};
+  $("#m-faltas").innerHTML = `<h2>Prefeituras que não entregaram o relatório ao Tesouro</h2>${Object.keys(F).length ? `<ul>${Object.entries(F).sort().reverse().map(([a, l]) => `<li><b>${a}</b> (${l.length}): ${esc(l.join(", "))}</li>`).join("")}</ul>` : "<p>Nenhuma até agora.</p>"}${PD.length ? `<p><b>Ainda em conferência</b> (não quer dizer que não entregaram): ${PD.map(([a, l]) => `${a}: ${l.length}`).join(" · ")}.</p>` : ""}
     <h2>Câmaras com valor que não confere no relatório</h2>
     <p>Ficam fora dos totais e dos rankings do ano (o valor aparece, com o aviso, na página do município). <b>Zerada</b>: a área "Legislativa" veio zerada no relatório da prefeitura. <b>Fora do padrão</b>: no ano fechado, acima de 8% do gasto da prefeitura (a Constituição limita a câmara a 7%), ou mais de 4 vezes (ou, no ano fechado, menos de 30%) o normal da própria câmara nos outros anos. Um aumento de um ano para o outro, sozinho, não é marcado, porque pode ser real.</p>
     ${Object.keys(AL).length ? `<ul>${Object.entries(AL).sort().reverse().map(([a, l]) => `<li><b>${a}</b> (${l.length}): ${esc(l.map(([n, t, v, med]) => fmtAlerta(n, t, v, med)).join("; "))}</li>`).join("")}</ul>` : "<p>Nenhuma até agora.</p>"}

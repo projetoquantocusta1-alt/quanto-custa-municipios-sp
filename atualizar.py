@@ -74,10 +74,28 @@ def entes(hoje: date) -> list[dict]:
     return lista or []
 
 
+# Versão da regra que diz "não entregou". A versão 2 confere o extrato de entregas do Tesouro (inclui o relatório
+# simplificado). Faltas anotadas antes dela não valem como prova: ficam "pendentes" até serem conferidas de novo.
+VERSAO_FALTA = 2
+
+
+def falta_confirmada(x: dict) -> bool:
+    return bool(x.get("falta")) and x.get("v") == VERSAO_FALTA and not x.get("sem_valores")
+
+
+def visto_ha_pouco(x: dict, hoje: date, dias: int) -> bool:
+    """True se já conferimos este ano há menos de 'dias' (não repete a mesma pergunta ao Tesouro a cada execução)."""
+    if x.get("falta"):
+        return x.get("v") == VERSAO_FALTA and hoje.toordinal() - date.fromisoformat(x["falta"]).toordinal() < 15
+    d = x.get("visto")
+    return bool(d) and hoje.toordinal() - date.fromisoformat(d).toordinal() < dias
+
+
 def coletar_siconfi(hoje: date, limite_s: float) -> int:
     """RREO Anexo 02 de cada município e ano, do ano mais novo para o mais antigo.
     Ano com o 6º bimestre guardado não é consultado de novo; ano aberto procura bimestres mais novos;
-    prefeitura que não entregou fica anotada ('falta') e é consultada de novo depois de 15 dias."""
+    prefeitura que não entregou (segundo o extrato do Tesouro) fica anotada ('falta') e é consultada de novo depois de
+    15 dias. Erro de consulta não vira falta: tenta de novo na próxima execução."""
     pasta = BRUTOS / "siconfi"
     lista = entes(hoje)
     t0, feitos = time.time(), 0
@@ -94,25 +112,36 @@ def coletar_siconfi(hoje: date, limite_s: float) -> int:
             atual = d.get(str(ano)) or {}
             if (atual.get("periodo") or 0) >= maxp:
                 continue
-            if atual.get("falta") and hoje.toordinal() - date.fromisoformat(atual["falta"]).toordinal() < 15:
+            if visto_ha_pouco(atual, hoje, 3 if ano >= hoje.year - 1 else 15):
                 continue
-            achado = None
-            for p in range(maxp, (atual.get("periodo") or 0), -1):
-                try:
-                    achado = siconfi.rreo2(e["ibge"], ano, p)
-                except http.SiteForaDoAr as x:
-                    log.error("%s", x)
-                    return feitos
-                except Exception as x:  # noqa: BLE001
-                    log.warning("%s %s %d/%d: %s", e["nome"], e["ibge"], ano, p, x)
+            achado, tentou = None, False
+            try:
+                ent = siconfi.entregas(e["ibge"], ano)["rreo"]
                 feitos += 1
-                if achado or ano < hoje.year - 1:   # ano antigo: só o 6º bimestre (o ano inteiro) interessa
-                    break
+                # ano antigo: só o 6º bimestre (o ano inteiro) interessa
+                minimo = (atual.get("periodo") or 0) if ano >= hoje.year - 1 else 5
+                for p in [p for p in sorted(ent, reverse=True) if minimo < p <= maxp][:3]:
+                    tentou = True
+                    achado = siconfi.rreo2(e["ibge"], ano, p, ent[p])
+                    feitos += 1
+                    if achado:
+                        break
+            except http.SiteForaDoAr as x:
+                log.error("%s", x)
+                return feitos
+            except Exception as x:  # noqa: BLE001
+                log.warning("%s %s %d: %s", e["nome"], e["ibge"], ano, x)
+                continue
             if achado:
                 achado["baixado_em"] = hoje.isoformat()
                 d[str(ano)] = achado
-            elif not atual.get("periodo"):
-                d[str(ano)] = {"falta": hoje.isoformat()}
+            elif atual.get("periodo"):
+                atual["visto"] = hoje.isoformat()
+                d[str(ano)] = atual
+            else:
+                d[str(ano)] = {"falta": hoje.isoformat(), "v": VERSAO_FALTA, "ate": max(ent, default=0)}
+                if tentou:                      # consta como entregue, mas a API não devolveu os valores
+                    d[str(ano)]["sem_valores"] = True
             gravar(arq, d)
         log.info("SICONFI %d: pronto", ano)
     return feitos
@@ -154,22 +183,29 @@ def coletar_rgf(hoje: date, limite_s: float) -> int:
                 continue
             if ano == hoje.year and (atual.get("periodo") or 0) >= maxp and atual.get("periodicidade") == "Q":
                 continue
-            if atual.get("falta") and hoje.toordinal() - date.fromisoformat(atual["falta"]).toordinal() < 15:
+            if visto_ha_pouco(atual, hoje, 7 if ano == hoje.year else 15):
                 continue
             achado = None
             try:
-                achado = siconfi.rgf2(e["ibge"], ano, maxp)
+                ent = siconfi.entregas(e["ibge"], ano)["rgf"]
+                achado = siconfi.rgf2(e["ibge"], ano, ent) if ent else None
             except http.SiteForaDoAr as x:
                 log.error("%s", x)
                 return feitos
             except Exception as x:  # noqa: BLE001
                 log.warning("RGF %s %s %d: %s", e["nome"], e["ibge"], ano, x)
+                continue
             feitos += 1
             if achado:
-                achado["baixado_em"] = hoje.isoformat()
+                achado["baixado_em"] = achado["visto"] = hoje.isoformat()
                 d[str(ano)] = achado
-            elif not atual.get("periodo"):
-                d[str(ano)] = {"falta": hoje.isoformat()}
+            elif atual.get("periodo"):
+                atual["visto"] = hoje.isoformat()
+                d[str(ano)] = atual
+            else:
+                d[str(ano)] = {"falta": hoje.isoformat(), "v": VERSAO_FALTA}
+                if ent:
+                    d[str(ano)]["sem_valores"] = True
             gravar(arq, d)
         log.info("RGF (dívida) %d: pronto", ano)
     return feitos
@@ -330,6 +366,7 @@ def montar(hoje: date):
     ip = ler(BRUTOS / "ipca.json", {"fatores": {}, "referencia": None})
     eleitos = {el: (ler(BRUTOS / "tse" / f"eleitos_{el}.json", {}) or {}).get("municipios", {}) for el in config.ELEICOES_MUNICIPAIS}
     resumo, cobertura, faltas, parciais, periodos, lista_alertas = [], Counter(), {}, {}, {}, {}
+    pendentes = {}      # ainda não dá para dizer se entregou: falta antiga, sem conferir no extrato do Tesouro
     anos = set()
     divida_resumo, div_anos_cobertos = [], set()
     for e in lista:
@@ -347,7 +384,7 @@ def montar(hoje: date):
             if ano < config.ANO_INICIAL:
                 continue
             if x.get("falta"):
-                faltas.setdefault(ano_s, []).append(e["nome"])
+                (faltas if falta_confirmada(x) else pendentes).setdefault(ano_s, []).append(e["nome"])
                 continue
             p = populacao.populacao_no_ano(pop.get(i) or {}, ano) or x.get("populacao")
             el = eleicao_do_ano(ano)
@@ -403,6 +440,7 @@ def montar(hoje: date):
         "uf": config.UF, "estado": config.ESTADO, "do_estado": config.DO_ESTADO, "tribunal": config.TRIBUNAL,
         "total_municipios": len(lista), "anos": sorted(anos), "ipca": ip,
         "cobertura": dict(cobertura), "faltas": {a: sorted(v) for a, v in faltas.items()},
+        "pendentes": {a: sorted(v) for a, v in pendentes.items()},
         "parciais": parciais, "alertas_camara": lista_alertas, "periodo_mais_comum": {a: c.most_common(1)[0][0] for a, c in periodos.items()},
         "tse_sem_ligacao": sem_tse, "eleicoes": config.ELEICOES_MUNICIPAIS,
         "fonte": "SICONFI (Tesouro Nacional), RREO Anexo 02",
