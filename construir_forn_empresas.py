@@ -14,6 +14,8 @@ import datetime
 from collections import defaultdict
 from pathlib import Path
 
+from coletor.privacidade import limpar_json, limpar_nome_empresa
+
 RAIZ = Path(__file__).parent
 FORN = RAIZ / "docs" / "dados" / "forn"
 SAIDA = RAIZ / "docs" / "dados" / "forn_empresas.json"
@@ -41,7 +43,7 @@ def main():
                 continue
             raiz = doc[:8]
             e = emp.setdefault(raiz, {"n": "", "cid": {}})
-            nm = (f.get("nome") or "").strip()
+            nm = limpar_nome_empresa((f.get("nome") or "").strip())
             if nm and len(nm) > len(e["n"]):
                 e["n"] = nm
             tot_mil = round(float(f.get("total") or 0) / 1000, 1)
@@ -65,7 +67,8 @@ def main():
         "atualizado": datetime.date.today().isoformat(),
         "empresas": empresas,
     }
-    SAIDA.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    SAIDA.write_text(json.dumps(limpar_json(out),   # nome de MEI traz o CPF do dono
+                                 ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     kb = SAIDA.stat().st_size / 1024
     print(f"SP: {cidades} cidades, {len(empresas)} empresas -> {SAIDA.name} ({kb:.0f} KB)")
 

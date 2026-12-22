@@ -13,6 +13,7 @@ import unicodedata
 from collections import defaultdict
 
 from . import http
+from .privacidade import limpar_nome_empresa
 
 BASE = "https://transparencia.tce.sp.gov.br/api/json"
 TOP_NOTAS = 5   # maiores notas por ano, por município
@@ -98,7 +99,8 @@ def agrega_ano(slug: str, ano: int) -> dict | None:
             tipo_org = _orgao_tipo(d.get("orgao"))
             por_tipo[tipo_org] += val
             fp, raiz, doc = _fornecedor(d.get("id_fornecedor"))
-            nome = "" if fp == "PF" else (d.get("nm_fornecedor") or "").strip()   # privacidade: PF sem nome
+            # privacidade: PF sem nome; nome de MEI traz o CPF do dono no fim, que sai mascarado
+            nome = "" if fp == "PF" else limpar_nome_empresa((d.get("nm_fornecedor") or "").strip())
             f = forn[(fp, raiz)]
             f["tipo"] = fp
             f["doc"] = doc
