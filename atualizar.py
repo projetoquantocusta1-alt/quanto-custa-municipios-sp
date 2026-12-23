@@ -84,9 +84,11 @@ def falta_confirmada(x: dict) -> bool:
 
 
 def visto_ha_pouco(x: dict, hoje: date, dias: int) -> bool:
-    """True se já conferimos este ano há menos de 'dias' (não repete a mesma pergunta ao Tesouro a cada execução)."""
+    """True se já conferimos este ano há menos de 'dias' (não repete a mesma pergunta ao Tesouro a cada execução).
+    "Não entregou" é uma acusação e fica velha no dia em que a prefeitura entrega: nos anos recentes (dias < 15) é
+    conferida de novo todo dia; nos antigos, toda semana."""
     if x.get("falta"):
-        return x.get("v") == VERSAO_FALTA and hoje.toordinal() - date.fromisoformat(x["falta"]).toordinal() < 15
+        return x.get("v") == VERSAO_FALTA and hoje.toordinal() - date.fromisoformat(x["falta"]).toordinal() < (1 if dias < 15 else 7)
     d = x.get("visto")
     return bool(d) and hoje.toordinal() - date.fromisoformat(d).toordinal() < dias
 
@@ -94,8 +96,8 @@ def visto_ha_pouco(x: dict, hoje: date, dias: int) -> bool:
 def coletar_siconfi(hoje: date, limite_s: float) -> int:
     """RREO Anexo 02 de cada município e ano, do ano mais novo para o mais antigo.
     Ano com o 6º bimestre guardado não é consultado de novo; ano aberto procura bimestres mais novos;
-    prefeitura que não entregou (segundo o extrato do Tesouro) fica anotada ('falta') e é consultada de novo depois de
-    15 dias. Erro de consulta não vira falta: tenta de novo na próxima execução."""
+    prefeitura que não entregou (segundo o extrato do Tesouro) fica anotada ('falta') e é consultada de novo todo dia
+    (ano antigo: toda semana). Erro de consulta não vira falta: tenta de novo na próxima execução."""
     pasta = BRUTOS / "siconfi"
     lista = entes(hoje)
     t0, feitos = time.time(), 0
@@ -202,7 +204,7 @@ def ultimo_quadri_possivel(ano: int, hoje: date) -> int:
 def coletar_rgf(hoje: date, limite_s: float) -> int:
     """Dívida consolidada (RGF, Anexo 02) de cada município e ano, do mais novo para o mais antigo.
     Mesmo esquema do RREO: ano fechado é guardado e não se repete; ano aberto procura o quadrimestre
-    mais novo; quem não entregou fica anotado ('falta') e é tentado de novo depois de 15 dias."""
+    mais novo; quem não entregou fica anotado ('falta') e é tentado de novo todo dia (ano antigo: toda semana)."""
     pasta = BRUTOS / "rgf"
     lista = ler(BRUTOS / "siconfi" / "entes.json", []) or []
     t0, feitos = time.time(), 0
@@ -223,7 +225,7 @@ def coletar_rgf(hoje: date, limite_s: float) -> int:
                 continue
             if ano == hoje.year and (atual.get("periodo") or 0) >= maxp and atual.get("periodicidade") == "Q":
                 continue
-            if visto_ha_pouco(atual, hoje, 7 if ano == hoje.year else 15):
+            if visto_ha_pouco(atual, hoje, 7 if ano >= hoje.year - 1 else 15):
                 continue
             achado = None
             try:

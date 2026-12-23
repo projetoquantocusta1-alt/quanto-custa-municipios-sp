@@ -110,3 +110,13 @@ def test_entrega_anterior_a_coleta_nao_e_relida(monkeypatch, tmp_path):
 def test_releitura_vazia_mantem_o_valor(monkeypatch, tmp_path):
     x, n = _reler(monkeypatch, tmp_path, "2026-12-10T12:00:00Z", ANTES, None)
     assert x == ANTES and n == 2                                  # e tenta de novo na próxima
+
+
+def test_nao_entregou_e_conferido_de_novo_todo_dia_nos_anos_recentes():
+    from datetime import date
+    import atualizar
+    x = {"falta": "2026-12-22", "v": atualizar.VERSAO_FALTA}
+    assert atualizar.visto_ha_pouco(x, date(2026, 12, 22), 3)            # no mesmo dia, não repete
+    assert not atualizar.visto_ha_pouco(x, date(2026, 12, 23), 3)        # no dia seguinte, confere
+    assert atualizar.visto_ha_pouco(x, date(2026, 12, 28), 15)           # ano antigo: espera uma semana
+    assert not atualizar.visto_ha_pouco(x, date(2026, 12, 29), 15)
