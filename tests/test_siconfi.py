@@ -77,3 +77,36 @@ def test_falta_so_com_extrato(monkeypatch, tmp_path):
 def test_erro_de_consulta_nao_vira_falta(monkeypatch, tmp_path):
     x, _ = _coletar(monkeypatch, tmp_path, None, {}, {"falta": "2026-12-01"})
     assert x == {"falta": "2026-12-01"}
+
+
+def _reler(monkeypatch, tmp_path, entrega, antes, novo):
+    from datetime import date
+    import json
+    import atualizar as A
+    chamadas = []
+    monkeypatch.setattr(A, "BRUTOS", tmp_path)
+    monkeypatch.setattr(A, "entes", lambda h: [{"ibge": "1", "nome": "X"}])
+    monkeypatch.setattr(A.http, "get", lambda u, **k: type("R", (), {"json": lambda s: {"anos": {"2025": {"municipios": {"1": [entrega, 1.0, "2026-12-22"]}}}}})())
+    monkeypatch.setattr(siconfi, "entregas", lambda i, a: chamadas.append(i) or {"rreo": {6: False}, "rgf": {}})
+    monkeypatch.setattr(siconfi, "rreo2", lambda i, a, p, s=False: novo and dict(novo))
+    A.gravar(tmp_path / "siconfi" / "1.json", {"2025": antes})
+    A.reler_retificados(date(2026, 12, 23))
+    A.reler_retificados(date(2026, 12, 23))                       # a segunda vez não pode repetir a consulta
+    return json.loads((tmp_path / "siconfi" / "1.json").read_text())["2025"], len(chamadas)
+
+
+ANTES = {"periodo": 6, "total": [100.0, 0, 0], "baixado_em": "2026-11-16"}
+
+
+def test_retificado_depois_da_coleta_e_relido_uma_vez(monkeypatch, tmp_path):
+    x, n = _reler(monkeypatch, tmp_path, "2026-12-10T12:00:00Z", ANTES, {"periodo": 6, "total": [80.0, 0, 0]})
+    assert x["total"][0] == 80 and x["baixado_em"] == "2026-12-23" and n == 1
+
+
+def test_entrega_anterior_a_coleta_nao_e_relida(monkeypatch, tmp_path):
+    assert _reler(monkeypatch, tmp_path, "2026-05-10T12:00:00Z", ANTES, {"periodo": 6, "total": [80.0, 0, 0]}) == (ANTES, 0)
+
+
+def test_releitura_vazia_mantem_o_valor(monkeypatch, tmp_path):
+    x, n = _reler(monkeypatch, tmp_path, "2026-12-10T12:00:00Z", ANTES, None)
+    assert x == ANTES and n == 2                                  # e tenta de novo na próxima

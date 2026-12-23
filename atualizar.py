@@ -147,6 +147,46 @@ def coletar_siconfi(hoje: date, limite_s: float) -> int:
     return feitos
 
 
+VIGIA = "https://raw.githubusercontent.com/projetoquantocusta1-alt/projetoquantocusta1-alt.github.io/main/dados/retificacoes.json"
+
+
+def reler_retificados(hoje: date) -> int:
+    """Relê o ano fechado das cidades que refizeram o relatório depois da nossa coleta. Quem descobre é o robô
+    'Vigia das retificações' do painel, que guarda a data da última entrega. Cada entrega é relida uma vez só
+    ('entrega'); se o Tesouro não devolver os valores, fica o que já tínhamos e tenta de novo na próxima execução."""
+    try:
+        vigia = http.get(VIGIA).json()["anos"]
+    except Exception as x:  # noqa: BLE001
+        log.warning("lista de retificações indisponível (%s); fica para a próxima", x)
+        return 0
+    n = 0
+    for e in entes(hoje):
+        arq = BRUTOS / "siconfi" / f"{e['ibge']}.json"
+        d = None
+        for ano, v in vigia.items():
+            entrega = (v["municipios"].get(e["ibge"]) or [None])[0]
+            if not entrega:
+                continue
+            d = d if d is not None else ler(arq, {}) or {}
+            atual = d.get(ano) or {}
+            if atual.get("periodo") != 6 or entrega[:10] < (atual.get("baixado_em") or "9") or entrega <= (atual.get("entrega") or ""):
+                continue
+            try:
+                ent = siconfi.entregas(e["ibge"], int(ano))["rreo"]
+                novo = siconfi.rreo2(e["ibge"], int(ano), 6, ent[6]) if 6 in ent else None
+            except Exception as x:  # noqa: BLE001
+                log.warning("releitura %s %s: %s", e["nome"], ano, x)
+                continue
+            if not novo or not novo["total"][0]:
+                continue
+            novo.update(baixado_em=hoje.isoformat(), entrega=entrega)
+            log.info("retificado: %s %s, de %.2f para %.2f", e["nome"], ano, atual["total"][0], novo["total"][0])
+            d[ano] = novo
+            gravar(arq, d)
+            n += 1
+    return n
+
+
 def ultimo_quadri_possivel(ano: int, hoje: date) -> int:
     """Último quadrimestre do RGF que já pode ter sido entregue (prazo: 30 dias após o fim do quadrimestre).
     Quadrimestres terminam em abr (1), ago (2) e dez (3)."""
@@ -463,6 +503,7 @@ def main(argv=None):
             ibge()
             tse(lista)
         t0 = time.time()
+        reler_retificados(hoje)
         coletar_siconfi(hoje, a.minutos * 60 * 0.6)
         coletar_rgf(hoje, max(0.0, a.minutos * 60 - (time.time() - t0)))
     montar(hoje)
