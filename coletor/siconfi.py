@@ -142,12 +142,15 @@ def _periodo_num(col: str) -> int:
     return int(m.group(1)) if m else -1
 
 
-def ler_rgf2(itens: list[dict]) -> dict | None:
-    """Dívida consolidada do município no período mais recente entregue. None se vier vazio.
-    Pega sempre a coluna do último quadrimestre/semestre presente (o retrato mais novo do ano)."""
+def ler_rgf2(itens: list[dict], per: int = 9) -> dict | None:
+    """Dívida consolidada do município no período mais recente entregue. None se vier sem valores.
+    O relatório pode trazer a coluna de um período que ainda não chegou, só com os limites da lei: ela não conta
+    (lida como dívida, virava "dívida zero"). Vale a coluna mais nova até o período do relatório que tenha valor."""
     if not itens:
         return None
-    pmax = max((_periodo_num(x.get("coluna")) for x in itens), default=-1)
+    contas = {v for k, v in CONTAS_RGF2.items() if not k.startswith("limite")}
+    pmax = max((n for x in itens if (n := _periodo_num(x.get("coluna"))) <= per and x.get("cod_conta") in contas
+                and float(x.get("valor") or 0)), default=-1)
     if pmax < 0:
         return None
     val = {x.get("cod_conta"): float(x.get("valor") or 0)
@@ -168,8 +171,9 @@ def rgf2(ibge: str, ano: int, entregues: dict) -> dict | None:
     for (periodicidade, per), simp in sorted(entregues.items(), key=lambda kv: -fim(kv[0]))[:3]:
         d = ler_rgf2(_get("rgf", {"an_exercicio": ano, "in_periodicidade": periodicidade, "nr_periodo": per,
                                   "co_tipo_demonstrativo": "RGF Simplificado" if simp else "RGF",
-                                  "no_anexo": "RGF-Anexo 02", "co_esfera": "M", "co_poder": "E", "id_ente": ibge}))
+                                  "no_anexo": "RGF-Anexo 02", "co_esfera": "M", "co_poder": "E", "id_ente": ibge}), per)
         if d:
+            d["lido"] = 2
             if simp:
                 d["simplificado"] = True
             return d

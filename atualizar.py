@@ -201,6 +201,15 @@ def ultimo_quadri_possivel(ano: int, hoje: date) -> int:
     return 0
 
 
+def divida_suspeita(x: dict, ano: int, hoje: date) -> bool:
+    """Lido pela versão antiga, que confundia a coluna vazia de um período futuro com dívida zero: ano aberto dado como
+    encerrado, ou receita zerada. Fica fora do site até ser lido de novo."""
+    if x.get("lido") or not x.get("periodo"):
+        return False
+    fim = x["periodo"] >= (3 if x.get("periodicidade") == "Q" else 2)
+    return not x.get("rcl") or (fim and ano >= hoje.year)
+
+
 def coletar_rgf(hoje: date, limite_s: float) -> int:
     """Dívida consolidada (RGF, Anexo 02) de cada município e ano, do mais novo para o mais antigo.
     Mesmo esquema do RREO: ano fechado é guardado e não se repete; ano aberto procura o quadrimestre
@@ -219,6 +228,8 @@ def coletar_rgf(hoje: date, limite_s: float) -> int:
             arq = pasta / f"{e['ibge']}.json"
             d = ler(arq, {}) or {}
             atual = d.get(str(ano)) or {}
+            if divida_suspeita(atual, ano, hoje):
+                atual = {}
             fechado = (atual.get("periodicidade") == "Q" and (atual.get("periodo") or 0) >= 3) or \
                       (atual.get("periodicidade") == "S" and (atual.get("periodo") or 0) >= 2)
             if fechado or (ano < hoje.year and (atual.get("periodo") or 0) >= maxp):
@@ -385,7 +396,7 @@ def divida_do_municipio(ibge: str) -> dict | None:
     rgf = ler(BRUTOS / "rgf" / f"{ibge}.json", {}) or {}
     anos = {}
     for ano_s, x in sorted(rgf.items()):
-        if x.get("falta") or int(ano_s) < config.ANO_INICIAL:
+        if x.get("falta") or int(ano_s) < config.ANO_INICIAL or divida_suspeita(x, int(ano_s), date.today()):
             continue
         fechado = (x.get("periodicidade") == "Q" and (x.get("periodo") or 0) >= 3) or \
                   (x.get("periodicidade") == "S" and (x.get("periodo") or 0) >= 2)
