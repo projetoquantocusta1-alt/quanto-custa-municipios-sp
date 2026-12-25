@@ -148,7 +148,7 @@ def ler_rgf2(itens: list[dict], per: int = 9) -> dict | None:
     (lida como dívida, virava "dívida zero"). Vale a coluna mais nova até o período do relatório que tenha valor."""
     if not itens:
         return None
-    contas = {v for k, v in CONTAS_RGF2.items() if not k.startswith("limite")}
+    contas = {v for k, v in CONTAS_RGF2.items() if not k.startswith(("limite", "pct"))}
     pmax = max((n for x in itens if (n := _periodo_num(x.get("coluna"))) <= per and x.get("cod_conta") in contas
                 and float(x.get("valor") or 0)), default=-1)
     if pmax < 0:

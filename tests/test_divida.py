@@ -39,3 +39,8 @@ def test_leitura_antiga_errada_e_refeita():
     assert atualizar.divida_suspeita({"periodo": 2, "periodicidade": "S", "rcl": 9.0}, 2026, h)
     assert not atualizar.divida_suspeita({**ruim, "lido": 2}, 2026, h)
     assert not atualizar.divida_suspeita({"periodo": 3, "periodicidade": "Q", "rcl": 9.0}, 2025, h)
+
+
+def test_receita_digitada_na_linha_errada_nao_vira_divida_zero():
+    """Matinha-MA 2017: tudo zero e a receita no lugar do percentual."""
+    assert siconfi.ler_rgf2([item(3, "PercentualDaDividaConsolidadaSobreARCL", 40808133.46), item(3, siconfi.CONTAS_RGF2["pct_dc"], 40808133.46)], 3) is None
