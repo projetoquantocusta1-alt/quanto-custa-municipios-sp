@@ -61,3 +61,9 @@ def test_consorcio_com_sede_na_cidade_nao_e_a_prefeitura():
     linha = lambda inst, v: {"instituicao": inst, "coluna": siconfi.COL_EMP, "conta": "DESPESAS (EXCETO INTRA-ORÇAMENTÁRIAS) (I)", "valor": v}
     assert siconfi.ler_rreo2([linha("CONSORCIO Y", 5), linha("Prefeitura Municipal de X - PE", 100)])["total"][0] == 100
     assert siconfi.ler_rreo2([linha("CONSORCIO Y", 5)]) is None
+
+
+def test_gasto_estranho_marca_o_erro_e_nao_a_cidade_rica():
+    g = atualizar.gastos_estranhos({"2022": 4000, "2023": 4200, "2024": 4100, "2025": 71000, "2021": 300})
+    assert set(g) == {"2025", "2021"} and g["2025"]["normal"] == 4150
+    assert atualizar.gastos_estranhos({"2022": 25000, "2023": 29000, "2024": 67000, "2025": 65000}) == {}

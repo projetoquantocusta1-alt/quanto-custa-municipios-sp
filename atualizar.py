@@ -17,6 +17,7 @@ import argparse
 import difflib
 import json
 import logging
+import statistics
 import sys
 import time
 from collections import Counter
@@ -372,6 +373,16 @@ def alertas_camara(d: dict, desde: int) -> dict:
     return out
 
 
+def gastos_estranhos(por_hab: dict) -> dict:
+    """Gasto da prefeitura que a própria cidade informou e que não parece real: {ano: {"por_hab", "normal"}}.
+    por_hab = {ano fechado: gasto por habitante}. Menos de R$ 500 por habitante, ou 5 vezes maior ou menor que o normal
+    da cidade (mediana dos anos aceitáveis). Cidade sempre rica (royalties) não é marcada: o normal dela é alto."""
+    bons = sorted(v for v in por_hab.values() if v >= 500)
+    med = statistics.median(bons) if len(bons) >= 3 else None
+    return {a: {"por_hab": round(v, 2), "normal": round(med, 2) if med else None} for a, v in por_hab.items()
+            if v < 500 or (med and not med / 5 <= v <= 5 * med) or (not med and v > 60_000)}
+
+
 def prever_dcl(serie: list[tuple[int, float]], ano_alvo: int) -> dict | None:
     """Projeção simples (tendência linear) da dívida líquida para 'ano_alvo' (o ano seguinte ao
     último com dado). Fita a reta nos anos fechados; precisa de pelo menos 3. Sempre uma estimativa.
@@ -420,6 +431,7 @@ def montar(hoje: date):
     eleitos = {el: (ler(BRUTOS / "tse" / f"eleitos_{el}.json", {}) or {}).get("municipios", {}) for el in config.ELEICOES_MUNICIPAIS}
     resumo, cobertura, faltas, parciais, periodos, lista_alertas = [], Counter(), {}, {}, {}, {}
     pendentes = {}      # ainda não dá para dizer se entregou: falta antiga, sem conferir no extrato do Tesouro
+    estranhos = {}
     anos = set()
     divida_resumo, div_anos_cobertos = [], set()
     for e in lista:
@@ -458,6 +470,9 @@ def montar(hoje: date):
             cobertura[ano_s] += 1
             periodos.setdefault(ano_s, Counter())[x["periodo"]] += 1
             anos.add(ano)
+        for a, g in gastos_estranhos({a: y["gasto_total"] / y["populacao"] for a, y in det["anos"].items() if y["fechado"] and y["populacao"]}).items():
+            det["anos"][a]["gasto_estranho"] = g
+            estranhos.setdefault(a, []).append([e["nome"], g["por_hab"], g["normal"]])
         div = divida_do_municipio(i)
         if div:
             det["divida"] = div
@@ -494,7 +509,7 @@ def montar(hoje: date):
         "total_municipios": len(lista), "anos": sorted(anos), "ipca": ip,
         "cobertura": dict(cobertura), "faltas": {a: sorted(v) for a, v in faltas.items()},
         "pendentes": {a: sorted(v) for a, v in pendentes.items()},
-        "parciais": parciais, "alertas_camara": lista_alertas, "periodo_mais_comum": {a: c.most_common(1)[0][0] for a, c in periodos.items()},
+        "parciais": parciais, "alertas_camara": lista_alertas, "gasto_estranho": estranhos, "periodo_mais_comum": {a: c.most_common(1)[0][0] for a, c in periodos.items()},
         "tse_sem_ligacao": sem_tse, "eleicoes": config.ELEICOES_MUNICIPAIS,
         "fonte": "SICONFI (Tesouro Nacional), RREO Anexo 02",
     })

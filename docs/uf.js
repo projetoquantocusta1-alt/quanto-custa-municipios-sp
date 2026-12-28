@@ -186,11 +186,13 @@ async function rMunicipio() {
   const a = D.anos[E.ano], el = eleicaoDoAno(+E.ano), ele = D.eleitos?.[el];
   const falta = (E.meta.faltas?.[E.ano] || []).includes(D.nome);
   const pend = (E.meta.pendentes?.[E.ano] || []).includes(D.nome);
-  $("#m-diverg").hidden = !(falta || pend || a?.alerta || (a && !a.fechado && +E.ano < Math.max(...E.meta.anos)));
-  $("#m-diverg").innerHTML = a?.alerta ? `<strong>Atenção: o valor da câmara em ${E.ano} não confere.</strong> ${TEXTO_ALERTA[a.alerta.tipo] || ""}${a.alerta.mediana ? ` Nos outros anos, esta câmara custou perto de ${curto(x(a.alerta.mediana))} por ano.` : ""}`
+  const ge = a?.gasto_estranho;
+  const avGasto = ge ? `<strong>Atenção: valor informado pela prefeitura ao Tesouro; parece errado.</strong> O gasto total de ${E.ano} dá ${brl(x(ge.por_hab))} por habitante${ge.normal ? `, e o normal desta cidade é perto de ${brl(x(ge.normal))}` : ", baixo ou alto demais para uma prefeitura"}. Mostramos o número como veio no relatório oficial; só a prefeitura pode corrigi-lo.` : "";
+  $("#m-diverg").hidden = !(ge || falta || pend || a?.alerta || (a && !a.fechado && +E.ano < Math.max(...E.meta.anos)));
+  $("#m-diverg").innerHTML = avGasto + (avGasto && a?.alerta ? "<br><br>" : "") + (a?.alerta ? `<strong>Atenção: o valor da câmara em ${E.ano} não confere.</strong> ${TEXTO_ALERTA[a.alerta.tipo] || ""}${a.alerta.mediana ? ` Nos outros anos, esta câmara custou perto de ${curto(x(a.alerta.mediana))} por ano.` : ""}`
     : falta ? `<strong>Atenção: a prefeitura de ${esc(D.nome)} não entregou ao Tesouro Nacional o relatório completo de ${E.ano}</strong> (RREO). Sem ele não há os gastos deste ano. A entrega é obrigação da prefeitura (Lei de Responsabilidade Fiscal).`
     : pend ? `<strong>Dados de ${E.ano} em conferência.</strong> O robô ainda está buscando o relatório desta prefeitura no Tesouro Nacional. Isso não quer dizer que ela deixou de entregar.`
-    : a && !a.fechado ? `<strong>Atenção: dados parciais.</strong> A prefeitura entregou o relatório de ${E.ano} só ${ateMes(a.periodo)}; falta o último bimestre.` : "";
+    : a && !a.fechado ? `<strong>Atenção: dados parciais.</strong> A prefeitura entregou o relatório de ${E.ano} só ${ateMes(a.periodo)}; falta o último bimestre.` : "");
   if (!a) { $("#m-sub").textContent = `Sem dados de ${E.ano}.`; $("#m-kpis").innerHTML = ""; $("#m-empenho").innerHTML = ""; }
   else {
     $("#m-sub").textContent = `${num(a.populacao)} habitantes · ${a.fechado ? "ano inteiro" : `${ateMes(a.periodo)} de ${E.ano} (último relatório entregue)`}`;
