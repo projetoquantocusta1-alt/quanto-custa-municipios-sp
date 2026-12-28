@@ -51,3 +51,13 @@ def test_entregue_sem_valores_e_tentado_todo_dia():
     h, x = date(2026, 12, 28), {"falta": "2026-12-26", "v": atualizar.VERSAO_FALTA}
     assert atualizar.visto_ha_pouco(x, h, 15)
     assert not atualizar.visto_ha_pouco({**x, "sem_valores": True}, h, 15)
+
+
+def test_consorcio_com_sede_na_cidade_nao_e_a_prefeitura():
+    rel = lambda inst, simp: {"entregavel": "Relatório Resumido de Execução Orçamentária" + (" Simplificado" if simp else ""),
+                              "periodo": 6, "status_relatorio": "HO", "instituicao": inst}
+    ent = siconfi.ler_extrato([rel("Prefeitura Municipal de X - PE", True), rel("CONSÓRCIO DOS MUNICIPIOS", False)])
+    assert ent["rreo"] == {6: True}
+    linha = lambda inst, v: {"instituicao": inst, "coluna": siconfi.COL_EMP, "conta": "DESPESAS (EXCETO INTRA-ORÇAMENTÁRIAS) (I)", "valor": v}
+    assert siconfi.ler_rreo2([linha("CONSORCIO Y", 5), linha("Prefeitura Municipal de X - PE", 100)])["total"][0] == 100
+    assert siconfi.ler_rreo2([linha("CONSORCIO Y", 5)]) is None
