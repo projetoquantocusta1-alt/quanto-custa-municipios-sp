@@ -134,11 +134,16 @@ function avisosDoAno() {
 function rInicio() {
   const L = linhas(), soma = k => L.reduce((s, [, l]) => s + (l[k] || 0), 0), nVer = L.reduce((s, [, l]) => s + (l.n_vereadores || 0), 0);
   const comVer = L.filter(([, l]) => l.n_vereadores), camComVer = comVer.reduce((s, [, l]) => s + l.camara, 0);
+  // gasto das prefeituras: também sem os valores que parecem errados; ao lado, quantas cidades ficaram de fora e por quê
+  const estranhas = new Set((E.meta.gasto_estranho?.[E.ano] || []).map(g => g[0]));
+  const somaPref = L.reduce((s, [m, l]) => s + (estranhas.has(m.nome) ? 0 : l.gasto_total || 0), 0);
+  const foraCam = linhasTodas().filter(([m, l]) => l.alerta && !estranhas.has(m.nome)).length, nCid = n => `${num(n)} ${n === 1 ? "cidade" : "cidades"}`;
+  const foraTxt = estranhas.size || foraCam ? ` · <b>fora da soma: ${nCid(estranhas.size + foraCam)}</b> (${[estranhas.size ? `${num(estranhas.size)} com gasto que parece errado` : "", foraCam ? `${num(foraCam)} em que o valor da câmara não confere` : ""].filter(Boolean).join(" e ")})` : "";
   const pm = E.meta.periodo_mais_comum?.[E.ano];
   kpis("#i-kpis", [
     ["Gasto das câmaras", curto(soma("camara")), `${L.length} de ${E.meta.total_municipios} municípios em ${E.ano}${pm && pm < 6 ? ` · ${ateMes(pm)}` : ""}`],
     ["Custo médio por vereador", curto(nVer ? camComVer / nVer : null), `${num(nVer)} vereadores eleitos`],
-    ["Gasto das prefeituras", curto(soma("gasto_total")), "todos os órgãos, sem a parte intraorçamentária"],
+    ["Gasto das prefeituras", curto(somaPref), `todos os órgãos, sem a parte intraorçamentária${foraTxt}`],
     ["Sem relatório no Tesouro", num((E.meta.faltas?.[E.ano] || []).length), (E.meta.pendentes?.[E.ano] || []).length ? `outras ${num(E.meta.pendentes[E.ano].length)} ainda em conferência` : `prefeituras que não entregaram ${E.ano}`],
   ]);
   // aviso curto, que abre ao tocar (no celular, o texto inteiro ocupava a tela antes do primeiro número)
@@ -305,8 +310,11 @@ function rDivida() {
 
 /* ------------------------------------------------ método */
 function rMetodo() {
-  const F = E.meta.faltas || {}, PD = Object.entries(E.meta.pendentes || {}).sort().reverse(), sem = E.meta.tse_sem_ligacao || [], AL = E.meta.alertas_camara || {};
+  const F = E.meta.faltas || {}, PD = Object.entries(E.meta.pendentes || {}).sort().reverse(), sem = E.meta.tse_sem_ligacao || [], AL = E.meta.alertas_camara || {}, GE = E.meta.gasto_estranho || {};
   $("#m-faltas").innerHTML = `<h2>Prefeituras que não entregaram o relatório ao Tesouro</h2>${Object.keys(F).length ? `<ul>${Object.entries(F).sort().reverse().map(([a, l]) => `<li><b>${a}</b> (${l.length}): ${esc(l.join(", "))}</li>`).join("")}</ul>` : "<p>Nenhuma até agora.</p>"}${PD.length ? `<p><b>Ainda em conferência</b> (não quer dizer que não entregaram): ${PD.map(([a, l]) => `${a}: ${l.length}`).join(" · ")}.</p>` : ""}
+    <h2>Prefeituras com gasto total que parece errado</h2>
+    <p>A prefeitura informou ao Tesouro um valor que não parece real: menos de R$ 500 por habitante no ano, ou 5 vezes maior ou menor que o normal da própria cidade. O número aparece na página do município com um aviso, mas fica fora da soma "Gasto das prefeituras".</p>
+    ${Object.keys(GE).length ? `<ul>${Object.entries(GE).sort().reverse().map(([a, l]) => `<li><b>${a}</b> (${l.length}): ${esc(l.map(g => g[0]).join(", "))}</li>`).join("")}</ul>` : "<p>Nenhuma até agora.</p>"}
     <h2>Câmaras com valor que não confere no relatório</h2>
     <p>Ficam fora dos totais e dos rankings do ano (o valor aparece, com o aviso, na página do município). <b>Zerada</b>: a área "Legislativa" veio zerada no relatório da prefeitura. <b>Fora do padrão</b>: no ano fechado, acima de 8% do gasto da prefeitura (a Constituição limita a câmara a 7%), ou mais de 4 vezes (ou, no ano fechado, menos de 30%) o normal da própria câmara nos outros anos. Um aumento de um ano para o outro, sozinho, não é marcado, porque pode ser real.</p>
     ${Object.keys(AL).length ? `<ul>${Object.entries(AL).sort().reverse().map(([a, l]) => `<li><b>${a}</b> (${l.length}): ${esc(l.map(([n, t, v, med]) => fmtAlerta(n, t, v, med)).join("; "))}</li>`).join("")}</ul>` : "<p>Nenhuma até agora.</p>"}
