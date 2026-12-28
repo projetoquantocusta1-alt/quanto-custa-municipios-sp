@@ -44,3 +44,10 @@ def test_leitura_antiga_errada_e_refeita():
 def test_receita_digitada_na_linha_errada_nao_vira_divida_zero():
     """Matinha-MA 2017: tudo zero e a receita no lugar do percentual."""
     assert siconfi.ler_rgf2([item(3, "PercentualDaDividaConsolidadaSobreARCL", 40808133.46), item(3, siconfi.CONTAS_RGF2["pct_dc"], 40808133.46)], 3) is None
+
+
+def test_entregue_sem_valores_e_tentado_todo_dia():
+    """MG e RS, 28/12/2026: o Tesouro voltou a mostrar os valores e o robô só olharia de novo dali a uma semana."""
+    h, x = date(2026, 12, 28), {"falta": "2026-12-26", "v": atualizar.VERSAO_FALTA}
+    assert atualizar.visto_ha_pouco(x, h, 15)
+    assert not atualizar.visto_ha_pouco({**x, "sem_valores": True}, h, 15)

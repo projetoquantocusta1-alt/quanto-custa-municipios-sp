@@ -86,9 +86,9 @@ def falta_confirmada(x: dict) -> bool:
 def visto_ha_pouco(x: dict, hoje: date, dias: int) -> bool:
     """True se já conferimos este ano há menos de 'dias' (não repete a mesma pergunta ao Tesouro a cada execução).
     "Não entregou" é uma acusação e fica velha no dia em que a prefeitura entrega: nos anos recentes (dias < 15) é
-    conferida de novo todo dia; nos antigos, toda semana."""
+    conferida de novo todo dia; nos antigos, toda semana. "Entregou, mas o Tesouro não mostra os valores": todo dia."""
     if x.get("falta"):
-        return x.get("v") == VERSAO_FALTA and hoje.toordinal() - date.fromisoformat(x["falta"]).toordinal() < (1 if dias < 15 else 7)
+        return x.get("v") == VERSAO_FALTA and hoje.toordinal() - date.fromisoformat(x["falta"]).toordinal() < (1 if dias < 15 or x.get("sem_valores") else 7)
     d = x.get("visto")
     return bool(d) and hoje.toordinal() - date.fromisoformat(d).toordinal() < dias
 
