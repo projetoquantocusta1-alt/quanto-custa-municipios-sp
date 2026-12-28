@@ -134,11 +134,10 @@ function avisosDoAno() {
 function rInicio() {
   const L = linhas(), soma = k => L.reduce((s, [, l]) => s + (l[k] || 0), 0), nVer = L.reduce((s, [, l]) => s + (l.n_vereadores || 0), 0);
   const comVer = L.filter(([, l]) => l.n_vereadores), camComVer = comVer.reduce((s, [, l]) => s + l.camara, 0);
-  // gasto das prefeituras: também sem os valores que parecem errados; ao lado, quantas cidades ficaram de fora e por quê
-  const estranhas = new Set((E.meta.gasto_estranho?.[E.ano] || []).map(g => g[0]));
-  const somaPref = L.reduce((s, [m, l]) => s + (estranhas.has(m.nome) ? 0 : l.gasto_total || 0), 0);
-  const foraCam = linhasTodas().filter(([m, l]) => l.alerta && !estranhas.has(m.nome)).length, nCid = n => `${num(n)} ${n === 1 ? "cidade" : "cidades"}`;
-  const foraTxt = estranhas.size || foraCam ? ` · <b>fora da soma: ${nCid(estranhas.size + foraCam)}</b> (${[estranhas.size ? `${num(estranhas.size)} com gasto que parece errado` : "", foraCam ? `${num(foraCam)} em que o valor da câmara não confere` : ""].filter(Boolean).join(" e ")})` : "";
+  // gasto das prefeituras: entra toda cidade com relatório (mesmo se o valor da câmara não confere), menos as de gasto que parece errado
+  const estranhas = new Set((E.meta.gasto_estranho?.[E.ano] || []).map(g => g[0])), P = linhasTodas().filter(([m]) => !estranhas.has(m.nome));
+  const somaPref = P.reduce((s, [, l]) => s + (l.gasto_total || 0), 0);
+  const foraTxt = ` · ${num(P.length)} ${P.length === 1 ? "cidade" : "cidades"}${estranhas.size ? ` · <b>fora da soma: ${num(estranhas.size)}</b> com gasto que parece errado` : ""}`;
   const pm = E.meta.periodo_mais_comum?.[E.ano];
   kpis("#i-kpis", [
     ["Gasto das câmaras", curto(soma("camara")), `${L.length} de ${E.meta.total_municipios} municípios em ${E.ano}${pm && pm < 6 ? ` · ${ateMes(pm)}` : ""}`],
@@ -316,7 +315,7 @@ function rMetodo() {
     <p>A prefeitura informou ao Tesouro um valor que não parece real: menos de R$ 500 por habitante no ano, ou 5 vezes maior ou menor que o normal da própria cidade. O número aparece na página do município com um aviso, mas fica fora da soma "Gasto das prefeituras".</p>
     ${Object.keys(GE).length ? `<ul>${Object.entries(GE).sort().reverse().map(([a, l]) => `<li><b>${a}</b> (${l.length}): ${esc(l.map(g => g[0]).join(", "))}</li>`).join("")}</ul>` : "<p>Nenhuma até agora.</p>"}
     <h2>Câmaras com valor que não confere no relatório</h2>
-    <p>Ficam fora dos totais e dos rankings do ano (o valor aparece, com o aviso, na página do município). <b>Zerada</b>: a área "Legislativa" veio zerada no relatório da prefeitura. <b>Fora do padrão</b>: no ano fechado, acima de 8% do gasto da prefeitura (a Constituição limita a câmara a 7%), ou mais de 4 vezes (ou, no ano fechado, menos de 30%) o normal da própria câmara nos outros anos. Um aumento de um ano para o outro, sozinho, não é marcado, porque pode ser real.</p>
+    <p>Ficam fora dos totais e dos rankings das câmaras no ano (o valor aparece, com o aviso, na página do município). O gasto total da prefeitura continua na soma "Gasto das prefeituras". <b>Zerada</b>: a área "Legislativa" veio zerada no relatório da prefeitura. <b>Fora do padrão</b>: no ano fechado, acima de 8% do gasto da prefeitura (a Constituição limita a câmara a 7%), ou mais de 4 vezes (ou, no ano fechado, menos de 30%) o normal da própria câmara nos outros anos. Um aumento de um ano para o outro, sozinho, não é marcado, porque pode ser real.</p>
     ${Object.keys(AL).length ? `<ul>${Object.entries(AL).sort().reverse().map(([a, l]) => `<li><b>${a}</b> (${l.length}): ${esc(l.map(([n, t, v, med]) => fmtAlerta(n, t, v, med)).join("; "))}</li>`).join("")}</ul>` : "<p>Nenhuma até agora.</p>"}
     ${sem.length ? `<p><b>Municípios cujo nome no TSE não conseguimos ligar ao IBGE</b> (sem vereadores e prefeito nesta página): ${esc(sem.join(", "))}.</p>` : ""}`;
 }
